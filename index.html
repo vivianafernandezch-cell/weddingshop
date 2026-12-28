@@ -324,6 +324,42 @@ footer a:hover{color:var(--coral)}
   .btn-carrito span.txt{display:none}
   .barra .buscar,.barra .buscar input{width:100%}
 }
+
+/* Pago en línea */
+[hidden]{display:none!important}
+.pago-cols{display:grid;grid-template-columns:1.25fr 1fr;gap:32px;align-items:start;margin-top:24px}
+.pagina.pago{max-width:1040px}
+form.pago-forma{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
+.pago-forma h3{grid-column:1/-1;margin:8px 0 0}
+.campo{grid-column:span 6;display:grid;gap:5px;font-size:13px;color:var(--suave)}
+.campo.medio{grid-column:span 3}.campo.dos3{grid-column:span 4}.campo.uno3{grid-column:span 2}
+.campo input,.campo select{font-size:16px;color:var(--texto);min-width:0}
+.campo.mal input,.campo.mal select{border-color:#C0392B!important;background:#FDF3F1!important}
+.pago-res{background:var(--crema);border-radius:14px;padding:20px;display:grid;gap:14px;position:sticky;top:92px}
+.pago-res h3{margin:0}
+.pago-res small{font-size:12px;color:var(--suave)}
+.pago-res .btn{width:100%;text-align:center;justify-content:center}
+.btn:disabled{opacity:.5;cursor:default}
+.cuentas{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin-top:14px;font-size:15px}
+.cuentas .t{font-size:19px;font-weight:600;padding-top:8px;border-top:1px solid var(--linea)}
+.pago-error{background:#FDF3F1;border:1px solid #E9B7AE;border-radius:10px;padding:12px 14px;font-size:14px;color:#8E2F22!important}
+.pago-error ul{margin:8px 0 10px 18px}
+.wrap.gracias{text-align:center;padding-left:20px;padding-right:20px}
+.gracias #gBot{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px}
+@media (max-width:860px){.pago-cols{grid-template-columns:1fr}.pago-res{position:static}}
+@media (max-width:480px){.campo.medio{grid-column:span 6}.campo.dos3,.campo.uno3{grid-column:span 3}}
+body:has(.pago) .wa{display:none} /* tapaba el código postal; ya hay botón de WhatsApp abajo */
+
+.gratis{display:grid;gap:7px;font-size:14px}
+.gratis b,.aviso b{font-weight:600}
+.gratis .riel{height:7px;border-radius:9px;background:var(--nude-claro);overflow:hidden}
+.gratis .riel i{display:block;height:100%;width:0;border-radius:9px;background:var(--coral);transition:width .3s}
+.seguro{list-style:none;display:grid;gap:10px;font-size:13px;color:var(--suave);margin:0;padding:0}
+.seguro li{position:relative;padding-left:26px}
+.seguro b{display:block;color:var(--texto);font-weight:600}
+.seguro li::before{content:"";position:absolute;left:3px;top:4px;width:6px;height:11px;border:solid var(--coral);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.pago-res .seguro{padding:0;margin:0}
+.pago-res .cuentas dd{text-align:right}
 </style>
 </head>
 <body>
@@ -403,9 +439,12 @@ footer a:hover{color:var(--coral)}
   <div class="panel-cab"><h3 class="serif">Tu <span class="script">carrito</span></h3><button class="cerrar" data-cerrar aria-label="Cerrar">×</button></div>
   <div class="items" id="items"></div>
   <div class="panel-pie">
+    <div class="gratis" id="gratis" hidden><span id="gratisTxt"></span><div class="riel" id="gratisRiel"><i id="gratisBarra"></i></div></div>
     <div class="total"><span>Subtotal</span><b id="total">$0</b></div>
     <div class="envio-est"><span>Envío estimado</span><span id="envEst">desde $110</span></div>
-    <p class="nota">Te confirmamos el envío exacto según tu código postal y te mandamos tu link de pago por WhatsApp. <a href="#/envios" data-cerrar>Ver costos de envío</a></p>
+    <p class="nota" id="notaPago" hidden>El envío exacto sale antes de pagar. <a href="#/envios" data-cerrar>Ver costos de envío</a></p>
+    <p class="nota" id="notaWa">Te confirmamos el envío exacto según tu código postal y te mandamos tu link de pago por WhatsApp. <a href="#/envios" data-cerrar>Ver costos de envío</a></p>
+    <a class="btn btn-coral" id="pagar" href="#/pago" data-cerrar hidden>Comprar ahora</a>
     <a class="btn btn-wa" id="enviar" href="#">Enviar pedido por WhatsApp</a>
   </div>
 </aside>
@@ -732,6 +771,7 @@ function ruta(){
   const partes = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const [r, a, b] = partes;
   let html, activo = r || 'inicio';
+  if (r === 'pago' || (!r && QS.get('pedido'))) { $('#app').innerHTML = r ? vistaPago() : vistaGracias(); terminar('tienda'); r ? montarPago() : montarGracias(); return; }
   if (!r) html = vistaInicio();
   else if (r === 'tienda'){
     const g = GRUPOS[a] ? a : null;
@@ -791,6 +831,7 @@ function pintarCarrito(){
   $('#total').textContent = pesos(total);
   $('#enviar').href = linkWA(`Hola, quiero hacer este pedido desde la página:${PROMO ? '\n(Promo ' + PROMO.nombre + ' −' + PROMO.pct + '% ya aplicada · ' + PROMO.codigo + ')' : ''}\n${lineas.join('\n')}\nSubtotal: ${pesos(total)} + envío\nMi código postal es: `);
   $('#enviar').style.opacity = ks.length ? 1 : .5;
+  pintarGratis();
 }
 const abrir = on => { $('#panel').classList.toggle('on', on); $('#velo').classList.toggle('on', on); };
 const abrirMenuMovil = on => { $('#movil').classList.toggle('on', on); $('#velo').classList.toggle('on', on || $('#panel').classList.contains('on')); };
@@ -817,6 +858,126 @@ $('#enviar').addEventListener('click', e => { if (!Object.keys(carrito).length) 
 
 if (PROMO) { const a = $('.aviso'); a.classList.add('promo');
   a.querySelector('span').innerHTML = `<b>${PROMO.nombre}:</b> ${PROMO.pct}% de descuento en toda la tienda ✨ · Envíos a todo México`; }
+/* ---------- Pago en línea (función web-tienda de Supabase + Mercado Pago) ---------- */
+const API_TIENDA = 'https://aeyqebymbtnzwtczwabs.supabase.co/functions/v1/web-tienda';
+const QS = new URLSearchParams(location.search);
+const guardado = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { return null; } };
+if (QS.get('prueba')) { try { sessionStorage.setItem('ws-prueba', QS.get('prueba')); } catch (e) {} }
+let CODIGO_PRUEBA = ''; try { CODIGO_PRUEBA = sessionStorage.getItem('ws-prueba') || ''; } catch (e) {}
+let idCarrito = guardado('ws-carrito-id');
+const nuevoIdCarrito = () => { idCarrito = ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)); guardado('ws-carrito-id', idCarrito); };
+if (!idCarrito) nuevoIdCarrito();
+async function tienda(datos){
+  const r = await fetch(API_TIENDA, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ ...datos, prueba:CODIGO_PRUEBA }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || 'Tuvimos un problema. Intenta de nuevo.'); Object.assign(e, j); throw e; }
+  return j;
+}
+const itemsCarrito = () => Object.keys(carrito).map(k => { const i = k.indexOf('|'); return { id:k.slice(0, i), sku:varDe(k)[1][0], c:carrito[k] }; });
+let GRATIS = null, COTIZA = null;
+// Tamaño del pedido: MISMA regla que puntos() en la función web-tienda (la prueba compara las dos)
+function puntos(p){
+  const n = String(p.n).toLowerCase();
+  if (/portavaso|papel.*copas|^juego/.test(n)) return 1;
+  const m = n.match(/(\d+)\s*(?:piezas?\s*)?(?:vasos?|termos?|copas?|shots?)|(?:vasos?|termos?|copas?|shots?)[^,]{0,40}?(?:pack|kit|paquete)?\s(\d+)\s*(?:pack|pzas?|piezas)/);
+  const cuantos = m ? Number(m[1] || m[2]) : 0;
+  if (cuantos >= 6 && !/papel|desechable|shot/.test(n)) return 12;
+  return /vaso|termo|copa|shot|sombrero|popote|caja de acrilico|cortina/.test(n) || p.s === 'Kits anticruda' ? 4 : 1;
+}
+// Cuánto falta para el envío gratis: en la barra de arriba y en el carrito
+const textoAviso = $('.aviso span').innerHTML;
+function pintarGratis(){
+  const caja = $('#gratis'), arriba = $('.aviso span'); if (!caja) return;
+  if (!GRATIS) { caja.hidden = true; return; }
+  let sub = 0, pts = 0; for (const k in carrito) { const p = varDe(k)[0]; sub += p.p * carrito[k]; pts += puntos(p) * carrito[k]; }
+  const falta = GRATIS - sub, grande = pts > 16;
+  const t = grande ? 'Pedido grande: te cotizamos el envío' : falta > 0 ? `Te faltan <b>${pesos(falta)}</b> para tu envío gratis` : '¡Ya tienes <b>envío gratis</b>!';
+  caja.hidden = !sub; $('#gratisTxt').innerHTML = t; $('#gratisBarra').style.width = grande ? '0' : Math.min(100, sub / GRATIS * 100) + '%'; $('#gratisRiel').hidden = grande;
+  arriba.innerHTML = sub ? t : (PROMO ? textoAviso + ' · ' : '') + `<b>Envío gratis</b> desde ${pesos(GRATIS)} · Pago seguro con Mercado Pago`;
+  $('#envEst').textContent = grande ? 'por cotizar' : falta <= 0 ? 'Gratis' : 'desde ' + pesos(ENVIO_MIN);
+}
+let ENVIO_MIN = 149;
+tienda({ accion:'estado' }).then(e => { $('#pagar').hidden = !e.abierta; $('#notaPago').hidden = !e.abierta; $('#notaWa').hidden = e.abierta;
+  ENVIO_MIN = e.envio_chico; GRATIS = e.abierta ? e.envio_gratis : null; pintarGratis(); $('#enviar').className = 'btn ' + (e.abierta ? 'btn-borde' : 'btn-wa'); $('#enviar').textContent = e.abierta ? 'Prefiero por WhatsApp' : 'Enviar pedido por WhatsApp'; }).catch(() => {});
+
+const ESTADOS_MX = 'Aguascalientes|Baja California|Baja California Sur|Campeche|Chiapas|Chihuahua|Ciudad de México|Coahuila|Colima|Durango|Estado de México|Guanajuato|Guerrero|Hidalgo|Jalisco|Michoacán|Morelos|Nayarit|Nuevo León|Oaxaca|Puebla|Querétaro|Quintana Roo|San Luis Potosí|Sinaloa|Sonora|Tabasco|Tamaulipas|Tlaxcala|Veracruz|Yucatán|Zacatecas'.split('|');
+const campo = (n, et, at = '', ancho = '') => `<label class="campo ${ancho}" data-campo="${n}"><span>${et}</span><input name="${n}" ${at}></label>`;
+// Solo cosas ciertas: la «Compra Protegida» de Mercado Pago NO cubre envíos con paquetería externa (mercadopago.com.mx/ayuda/41802)
+const SEGURO = `<ul class="seguro"><li><b>Tu pago lo procesa Mercado Pago</b>Nunca vemos ni guardamos los datos de tu tarjeta.</li><li><b>Rastreas tu pedido</b>Te mandamos tu número de guía.</li><li><b>Si llega dañado, lo resolvemos</b>Mándanos fotos en los primeros 7 días.</li></ul>`;
+const vistaPago = () => `<div class="wrap pagina pago">
+  <h1 class="serif">Finaliza <span class="script">tu compra</span></h1>
+  <div class="pago-cols">
+    <form class="forma pago-forma" id="formaPago" novalidate>
+      <h3>¿Quién recibe?</h3>
+      ${campo('nombre', 'Nombre y apellido', 'autocomplete="name" required')}
+      ${campo('tel', 'Celular (10 dígitos)', 'type="tel" inputmode="numeric" autocomplete="tel-national" required', 'medio')}
+      ${campo('correo', 'Correo', 'type="email" autocomplete="email" required', 'medio')}
+      <h3>¿A dónde lo enviamos?</h3>
+      ${campo('calle', 'Calle', 'autocomplete="address-line1" required', 'dos3')}
+      ${campo('numero', 'Número ext. / int.', 'required', 'uno3')}
+      ${campo('colonia', 'Colonia', 'autocomplete="address-level3" required', 'dos3')}
+      ${campo('cp', 'Código postal', 'inputmode="numeric" maxlength="5" autocomplete="postal-code" required', 'uno3')}
+      ${campo('ciudad', 'Ciudad o municipio', 'autocomplete="address-level2" required', 'medio')}
+      <label class="campo medio" data-campo="estado"><span>Estado</span><select name="estado" autocomplete="address-level1" required><option value="">Elige…</option>${ESTADOS_MX.map(e => `<option>${e}</option>`).join('')}</select></label>
+      ${campo('ref', 'Referencias para la paquetería (opcional)', 'maxlength="200"')}
+    </form>
+    <div class="pago-res">
+      <h3>Tu pedido</h3>
+      <div id="resumen"><p class="vacio">Revisando existencias…</p></div>
+      <p class="pago-error" id="errorPago" role="alert" hidden></p>
+      <button class="btn btn-coral" id="irPagar" form="formaPago" type="submit" disabled>Pagar con Mercado Pago</button>
+      ${SEGURO}
+      <small>Al pagar te llevamos a la página de Mercado Pago. Consulta nuestro <a href="#/privacidad">aviso de privacidad</a> y la <a href="#/devoluciones">política de cambios</a>.</small>
+      <a class="btn btn-borde" id="pagoWa" href="#" target="_blank" rel="noopener">Tengo una duda, prefiero WhatsApp</a>
+    </div>
+  </div></div>`;
+function errorPago(e){
+  const c = $('#errorPago'); if (!c) return;
+  let t = esc(e.message);
+  if (e.codigo === 'agotado') t += '<ul>' + e.agotados.map(a => `<li>${esc(a.n)}: ${a.quedan ? 'solo quedan ' + a.quedan : 'agotado'}</li>`).join('') + '</ul><button type="button" class="btn btn-borde" id="ajustar">Ajustar mi carrito</button>';
+  c.innerHTML = t; c.hidden = false;
+  document.querySelectorAll('.campo').forEach(x => x.classList.toggle('mal', !!(e.campos && e.campos.includes(x.dataset.campo))));
+  const m = $('.campo.mal input, .campo.mal select'); if (m) m.focus(); else c.scrollIntoView({ block:'center' });
+  const a = $('#ajustar'); if (a) a.onclick = () => {
+    e.agotados.forEach(x => { for (const k in carrito) if (k.startsWith(x.id + '|') && varDe(k)[1][0] === x.sku) { if (x.quedan) carrito[k] = x.quedan; else delete carrito[k]; } });
+    guardar(); pintarCarrito(); ruta(); };
+}
+function pintarResumen(q){
+  COTIZA = q; const env = q.envio;
+  $('#resumen').innerHTML = q.lineas.map(l => `<div class="item"><img src="${esc(l.f)}" alt=""><div><h5>${esc(l.n)}</h5><div class="var">${l.var ? esc(l.var) + ' · ' : ''}${l.c} pza${l.c > 1 ? 's' : ''}</div></div><b>${pesos(l.p * l.c)}</b></div>`).join('')
+    + `<dl class="cuentas"><dt>Subtotal</dt><dd>${pesos(q.subtotal)}</dd><dt>Envío</dt><dd>${env.costo == null ? 'Por cotizar' : env.costo ? pesos(env.costo) : 'Gratis'}</dd>${q.total == null ? '' : `<dt class="t">Total</dt><dd class="t">${pesos(q.total)}</dd>`}</dl>`;
+  const b = $('#irPagar'); b.disabled = q.total == null; b.textContent = q.total == null ? 'Envío por cotizar' : 'Pagar ' + pesos(q.total) + ' con Mercado Pago';
+  if (q.total == null) errorPago(new Error('Tu pedido es grande. Mándanoslo por WhatsApp y te cotizamos el envío.'));
+}
+function montarPago(){
+  const f = $('#formaPago'); let previo = {}; try { previo = JSON.parse(guardado('ws-datos') || '{}'); } catch (e) {}
+  for (const k in previo) if (f.elements[k]) f.elements[k].value = previo[k];
+  $('#pagoWa').href = $('#enviar').href;
+  if (!Object.keys(carrito).length) { $('#resumen').innerHTML = '<p class="vacio">Tu carrito está vacío</p><a class="btn btn-borde" href="#/tienda">Ver productos</a>'; return; }
+  tienda({ accion:'cotizar', items:itemsCarrito(), carrito:idCarrito }).then(q => { if ($('#resumen')) pintarResumen(q); }).catch(e => { if ($('#resumen')) { $('#resumen').innerHTML = ''; errorPago(e); } });
+  f.onsubmit = async ev => {
+    ev.preventDefault(); if (!COTIZA || COTIZA.total == null) return;
+    const cliente = Object.fromEntries(new FormData(f)), b = $('#irPagar'), txt = b.textContent;
+    guardado('ws-datos', JSON.stringify(cliente)); $('#errorPago').hidden = true; b.disabled = true; b.textContent = 'Preparando tu pago…';
+    try { location.href = (await tienda({ accion:'pagar', items:itemsCarrito(), carrito:idCarrito, total:COTIZA.total, cliente })).url; }
+    catch (e) { b.disabled = false; b.textContent = txt; if (e.codigo === 'precio') pintarResumen(e); errorPago(e); }
+  };
+}
+const vistaGracias = () => `<div class="wrap pagina gracias"><h1 class="serif" id="gTit">Revisando <span class="script">tu pago</span></h1><p class="intro" id="gTxt">Un momento…</p><div id="gBot"></div></div>`;
+async function montarGracias(intento = 0){
+  const pone = (a, b, txt, bot) => { $('#gTit').innerHTML = a + ' <span class="script">' + b + '</span>'; $('#gTxt').innerHTML = txt; $('#gBot').innerHTML = bot; };
+  const wa = p => `<a class="btn btn-borde" target="_blank" rel="noopener" href="${linkWA('Hola, tengo una duda sobre mi pedido ' + p)}">Escríbenos por WhatsApp</a>`;
+  let p; try { p = await tienda({ accion:'consulta', id:QS.get('pedido'), t:QS.get('t') }); } catch (e) { p = null; }
+  if (!$('#gTit')) return;
+  if (p && ['pagado','enviado','entregado','revisar'].includes(p.estado)) {
+    if (p.carrito === idCarrito) { carrito = {}; guardar(); pintarCarrito(); nuevoIdCarrito(); }
+    return pone('¡Gracias', 'por tu compra!', `Recibimos tu pago de <b>${pesos(p.total)}</b>. Tu número de pedido es <b>${esc(p.pedido)}</b>.<br>Lo preparamos y te mandamos tu número de guía por WhatsApp o correo.`, `<a class="btn btn-coral" href="./#/tienda">Seguir viendo</a> ${wa(p.pedido)}`);
+  }
+  if (QS.get('pago') === 'no') return pone('El pago', 'no pasó', 'No se hizo ningún cargo por este pedido. Tu carrito sigue guardado: puedes intentar con otra tarjeta.', `<a class="btn btn-coral" href="./#/pago">Intentar de nuevo</a> ${wa(p ? p.pedido : '')}`);
+  if (intento < 8) return setTimeout(() => montarGracias(intento + 1), 2500);
+  pone('Tu pago está', 'en revisión', `Mercado Pago todavía no nos confirma${p ? ' el pedido <b>' + esc(p.pedido) + '</b>' : ''}. No pagues otra vez: en cuanto se apruebe lo preparamos.`, wa(p ? p.pedido : ''));
+}
+
 pintarMenu(); pintarCarrito(); ruta();
 </script>
 </body>

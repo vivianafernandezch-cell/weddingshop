@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pedidos · Wedding Shop</title><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#E4846D">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pedidos">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icono-180.png"><link rel="icon" href="icono-192.png">
+<style>
+:root{--coral:#D9715A;--osc:#A84A35;--crema:#FBF5F1;--texto:#3F3A38;--suave:#756B67;--linea:#EADFD8;--ok:#2F7D5B}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{font:16px/1.45 system-ui,-apple-system,sans-serif;color:var(--texto);background:var(--crema);padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid var(--linea);padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:20px;font-weight:650}main{max-width:640px;margin:0 auto;padding:16px;display:grid;gap:14px}
+button,input,.b{font:inherit}button,.b{min-height:44px;border:1px solid var(--linea);background:#fff;border-radius:10px;padding:9px 14px;color:var(--texto);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.p{background:var(--osc);border-color:var(--osc);color:#fff}button:disabled{opacity:.5}
+input{width:100%;padding:11px 12px;border:1px solid var(--linea);border-radius:10px;background:#fff;color:var(--texto)}
+.caja{background:#fff;border:1px solid var(--linea);border-radius:14px;padding:16px;display:grid;gap:10px}
+.fila{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.sv{color:var(--suave);font-size:14px}
+.est{font-size:13px;font-weight:600;border-radius:99px;padding:3px 10px;background:#FCE6DF;color:var(--osc);white-space:nowrap}.est.enviado,.est.entregado{background:#E2F1EA;color:var(--ok)}.est.revisar,.est.devuelto{background:#FFF0C9;color:#7A5600}
+summary{list-style:none;cursor:pointer;display:grid;gap:4px}summary::-webkit-details-marker{display:none}
+details[open] summary{border-bottom:1px solid var(--linea);padding-bottom:12px;margin-bottom:12px}
+.det{display:grid;gap:12px}.it{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;font-size:15px}.it img{width:52px;height:52px;object-fit:contain;border:1px solid var(--linea);border-radius:8px}
+.ac{display:flex;flex-wrap:wrap;gap:8px}.ac>*{flex:1 1 140px}.msj{color:var(--osc)}address{font-style:normal;white-space:pre-line}
+nav{display:flex;gap:8px}nav button{flex:1}nav button[aria-pressed=true]{border-color:var(--osc);color:var(--osc);font-weight:600}
+</style></head><body>
+<header><h1>Pedidos de la web</h1><button id="act" hidden>Actualizar</button></header>
+<main>
+<form class="caja" id="entrar" hidden><h2 style="font-size:18px">Entra con tu cuenta del ERP</h2>
+<label>Correo<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+<button class="p">Entrar</button><p class="msj" id="eErr" role="alert"></p></form>
+<section id="app" hidden style="display:grid;gap:14px">
+<div class="caja" id="avisos"><b id="avT"></b><span class="sv" id="avX"></span><button class="p" id="avB"></button></div>
+<nav aria-label="Filtro"><button data-f="porenviar" aria-pressed="true">Por enviar</button><button data-f="todos" aria-pressed="false">Todos</button></nav>
+<p class="msj" id="msj" role="alert" hidden></p><div id="lista" style="display:grid;gap:12px"></div>
+<div class="caja"><div class="fila"><b id="tT"></b></div><span class="sv">Si la cierras, la página sigue visible y los pedidos entran por WhatsApp. Sirve para vacaciones.</span><button id="tB"></button></div>
+</section></main>
+<script>
+const SB='https://aeyqebymbtnzwtczwabs.supabase.co',KEY='sb_publishable_b7Tt6IffSjZKnllb3LHjOg_stTUC8z5';
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),pesos=n=>'$'+Math.round(n).toLocaleString('es-MX');
+let S=null,D=null,F='porenviar';try{S=JSON.parse(localStorage.getItem('ws-pedidos-s'))}catch(e){}
+const guardaS=s=>{S=s;s?localStorage.setItem('ws-pedidos-s',JSON.stringify(s)):localStorage.removeItem('ws-pedidos-s')};
+async function sesion(tipo,b){const r=await fetch(SB+'/auth/v1/token?grant_type='+tipo,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(b)}),j=await r.json().catch(()=>({}));if(!r.ok){const e=Error(r.status===400?'Correo o contraseña incorrectos.':'No se pudo entrar. Intenta de nuevo.');e.status=r.status;throw e}guardaS({a:j.access_token,r:j.refresh_token,v:Date.now()+j.expires_in*1000})}
+async function api(b){if(S.v-Date.now()<60000)try{await sesion('refresh_token',{refresh_token:S.r})}catch(e){if(e.status===400||e.status===401){guardaS(null);ver()}throw e}
+const r=await fetch(SB+'/functions/v1/web-tienda',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+S.a,'Content-Type':'application/json'},body:JSON.stringify(b)}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'No se pudo. Intenta de nuevo.');return j}
+const dice=(t)=>{$('#msj').textContent=t||'';$('#msj').hidden=!t};
+const EST={pagado:'Por enviar',enviado:'Enviado',entregado:'Entregado',revisar:'Revisar pago',devuelto:'Devuelto'};
+const dir=c=>`${c.nombre}\n${c.calle} ${c.numero}\nCol. ${c.colonia}, CP ${c.cp}\n${c.ciudad}, ${c.estado}\nTel. ${c.tel}${c.ref?'\nRef. '+c.ref:''}`;
+function tarjeta(p,abierto){const c=p.cliente,wa='https://wa.me/52'+c.tel+'?text='+encodeURIComponent(p.guia?`Hola ${c.nombre.split(' ')[0]}, tu pedido WEB-${p.id} de Wedding Shop ya va en camino 🤍 ${p.paqueteria||''} guía ${p.guia}`:`Hola ${c.nombre.split(' ')[0]}, te escribo de Wedding Shop por tu pedido WEB-${p.id} 🤍`);
+return `<details class="caja" style="display:block" data-id="${p.id}" ${abierto?'open':''}><summary><div class="fila"><b>WEB-${p.id}${p.prueba?' · prueba':''}</b><span class="est ${p.estado}">${EST[p.estado]}</span></div><div class="fila"><span>${esc(c.nombre)}</span><b>${pesos(p.total)}</b></div><span class="sv">${new Date(p.pagado_at||p.creado).toLocaleString('es-MX',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})} · ${esc(c.ciudad)}, ${esc(c.estado)}</span></summary>
+<div class="det">${p.nota?`<p class="msj">${esc(p.nota)}</p>`:''}${p.items.map(i=>`<div class="it"><img src="/${esc(i.f)}" alt=""><span>${i.c} × ${esc(i.n)}<br><span class="sv">${esc(i.var?i.var+' · ':'')}${esc(i.sku)}</span></span><b>${pesos(i.p*i.c)}</b></div>`).join('')}
+<span class="sv">Productos ${pesos(p.subtotal)} + envío ${pesos(p.envio)} · pago ${esc(p.mp_pago)}</span><address>${esc(dir(c))}</address><span class="sv">${esc(c.correo)}</span>
+<div class="ac"><button data-copiar="${p.id}">Copiar dirección</button><a class="b" href="${wa}" target="_blank" rel="noopener">WhatsApp</a></div>
+${['pagado','enviado','revisar'].includes(p.estado)?`<label>Paquetería<input data-paq value="${esc(p.paqueteria)}"></label><label>Número de guía<input data-guia value="${esc(p.guia)}"></label><div class="ac"><button class="p" data-marcar="enviado">${p.estado==='enviado'?'Guardar guía':'Marcar enviado'}</button>${p.estado==='enviado'?'<button data-marcar="entregado">Ya se entregó</button>':''}</div>`:''}</div></details>`}
+function pinta(ab){const l=D.pedidos.filter(p=>F==='todos'||['pagado','revisar'].includes(p.estado));$('#lista').innerHTML=l.map(p=>tarjeta(p,String(p.id)===String(ab))).join('')||`<p class="caja sv">${F==='todos'?'Todavía no hay ventas en la página.':'No tienes pedidos por enviar.'}</p>`;
+document.querySelectorAll('[data-f]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===F));
+$('#tT').textContent=D.prueba?'La tienda está en modo prueba':D.activo?'La tienda está abierta':'La tienda está cerrada';$('#tB').textContent=D.activo?'Cerrar ventas en línea':'Abrir ventas en línea';$('#tB').hidden=D.prueba&&!D.activo;
+const q=location.hash.slice(1);if(ab&&ab===q){const d=$(`[data-id="${CSS.escape(q)}"]`);d&&d.scrollIntoView()}}
+async function carga(ab){dice();$('#act').disabled=true;try{D=await api({accion:'pedidos'});if(ab&&!D.pedidos.some(p=>String(p.id)===String(ab)&&['pagado','revisar'].includes(p.estado)))F='todos';pinta(ab);await verAvisos()}catch(e){dice(e.message)}$('#act').disabled=false}
+const nb=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function verAvisos(){const t=(a,b,c)=>{$('#avT').textContent=a;$('#avX').textContent=b;$('#avB').textContent=c||'';$('#avB').hidden=!c};
+if(!('serviceWorker'in navigator)||!('PushManager'in window))return t('Falta instalar la app','En iPhone: abre esta página en Safari, toca Compartir y luego «Agregar a inicio». Después ábrela desde el ícono.');
+if(Notification.permission==='denied')return t('Los avisos están bloqueados','Actívalos en los ajustes del celular, en Notificaciones → Pedidos.');
+const s=await(await navigator.serviceWorker.ready).pushManager.getSubscription();
+s?t('Avisos encendidos en este celular','Te llega una notificación con cada venta pagada.','Mandar aviso de prueba'):t('Enciende los avisos','Para que te llegue cada venta al momento.','Encender avisos');$('#avB').dataset.s=s?1:''}
+$('#avB').onclick=async e=>{const b=e.target;b.disabled=true;dice();try{if(b.dataset.s){const r=await api({accion:'probar'});if(!r.enviados)throw Error('No salió ningún aviso. Vuelve a encenderlos.')}
+else{if(await Notification.requestPermission()!=='granted')throw Error('No diste permiso para los avisos.');const r=await navigator.serviceWorker.ready,s=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:nb(D.vapid)});try{await api({accion:'suscribir',sub:s.toJSON()})}catch(x){await s.unsubscribe();throw x}await verAvisos()}}catch(x){dice(x.message)}b.disabled=false};
+$('#tB').onclick=async e=>{e.target.disabled=true;try{await api({accion:D.activo?'cerrar':'abrir'});await carga()}catch(x){dice(x.message)}e.target.disabled=false};
+document.addEventListener('click',async e=>{const b=e.target;if(b.dataset.f){F=b.dataset.f;pinta()}
+if(b.dataset.copiar){await navigator.clipboard.writeText(dir(D.pedidos.find(p=>p.id==b.dataset.copiar).cliente));b.textContent='Copiada'}
+if(b.dataset.marcar){const d=b.closest('details');b.disabled=true;dice();try{await api({accion:'marcar',id:d.dataset.id,estado:b.dataset.marcar,paqueteria:d.querySelector('[data-paq]').value,guia:d.querySelector('[data-guia]').value});F='todos';await carga(d.dataset.id)}catch(x){dice(x.message);b.disabled=false}}});
+$('#act').onclick=()=>carga();$('#entrar').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);$('#eErr').textContent='';try{await sesion('password',{email:f.get('email'),password:f.get('password')});e.target.reset();ver()}catch(x){$('#eErr').textContent=x.message}};
+function ver(){$('#entrar').hidden=!!S;$('#app').hidden=!S;$('#act').hidden=!S;if(S)carga(location.hash.slice(1))}
+if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(S&&e.data.abrir)carga(e.data.abrir)})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&!document.activeElement.matches('input'))carga()});ver();
+</script></body></html>
