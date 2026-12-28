@@ -360,6 +360,12 @@ body:has(.pago) .wa{display:none} /* tapaba el código postal; ya hay botón de 
 .seguro li::before{content:"";position:absolute;left:3px;top:4px;width:6px;height:11px;border:solid var(--coral);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .pago-res .seguro{padding:0;margin:0}
 .pago-res .cuentas dd{text-align:right}
+/* barra de envío gratis: se queda arriba al bajar, solo con ventas abiertas */
+.aviso.fija{position:sticky;top:0;z-index:21}
+.aviso.fija + header{top:36px}
+.aviso.fija .wrap{height:36px}.aviso.fija span{white-space:nowrap}
+.aviso.fija ~ * .pago-res{top:128px}
+@media (max-width:365px){.aviso.fija{font-size:11px}}
 </style>
 </head>
 <body>
@@ -888,6 +894,7 @@ function puntos(p){
 const textoAviso = $('.aviso span').innerHTML;
 function pintarGratis(){
   const caja = $('#gratis'), arriba = $('.aviso span'); if (!caja) return;
+  $('.aviso').classList.toggle('fija', !!GRATIS);
   if (!GRATIS) { caja.hidden = true; return; }
   let sub = 0, pts = 0; for (const k in carrito) { const p = varDe(k)[0]; sub += p.p * carrito[k]; pts += puntos(p) * carrito[k]; }
   const falta = GRATIS - sub, grande = pts > 16;
