@@ -23,9 +23,13 @@ nav{display:flex;gap:8px}nav button{flex:1}nav button[aria-pressed=true]{border-
 </style></head><body>
 <header><h1>Pedidos de la web</h1><button id="act" hidden>Actualizar</button></header>
 <main>
-<form class="caja" id="entrar" hidden><h2 style="font-size:18px">Entra con tu cuenta del ERP</h2>
-<label>Correo<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
-<button class="p">Entrar</button><p class="msj" id="eErr" role="alert"></p></form>
+<div id="entrar" hidden style="display:grid;gap:14px">
+<form class="caja" id="paso1"><h2 style="font-size:18px">1. Pide tu enlace</h2><span class="sv">Es la misma cuenta de tu ERP. No lleva contraseña.</span>
+<label>Correo<input name="email" type="email" autocomplete="email" required></label><button class="p">Enviarme el enlace</button><p class="msj" id="eEnv" role="status" hidden></p></form>
+<form class="caja" id="paso2"><h2 style="font-size:18px">2. Pega tu acceso</h2><span class="sv">Abre el enlace del correo, toca «Copiar acceso», regresa aquí y pégalo.</span>
+<label>Acceso<input name="acceso" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><button class="p">Entrar</button><p class="msj" id="eErr" role="alert" hidden></p></form></div>
+<div class="caja" id="pasar" hidden><h2 style="font-size:18px">Ya casi entras</h2><span class="sv">Toca el botón. Después abre la app Pedidos desde su ícono y pégalo en «Acceso».</span>
+<button class="p" id="pB">Copiar acceso</button><button id="pA">Mejor entrar en este navegador</button></div>
 <section id="app" hidden style="display:grid;gap:14px">
 <div class="caja" id="avisos"><b id="avT"></b><span class="sv" id="avX"></span><button class="p" id="avB"></button></div>
 <nav aria-label="Filtro"><button data-f="porenviar" aria-pressed="true">Por enviar</button><button data-f="todos" aria-pressed="false">Todos</button></nav>
@@ -37,7 +41,7 @@ const SB='https://aeyqebymbtnzwtczwabs.supabase.co',KEY='sb_publishable_b7Tt6Iff
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),pesos=n=>'$'+Math.round(n).toLocaleString('es-MX');
 let S=null,D=null,F='porenviar';try{S=JSON.parse(localStorage.getItem('ws-pedidos-s'))}catch(e){}
 const guardaS=s=>{S=s;s?localStorage.setItem('ws-pedidos-s',JSON.stringify(s)):localStorage.removeItem('ws-pedidos-s')};
-async function sesion(tipo,b){const r=await fetch(SB+'/auth/v1/token?grant_type='+tipo,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(b)}),j=await r.json().catch(()=>({}));if(!r.ok){const e=Error(r.status===400?'Correo o contraseña incorrectos.':'No se pudo entrar. Intenta de nuevo.');e.status=r.status;throw e}guardaS({a:j.access_token,r:j.refresh_token,v:Date.now()+j.expires_in*1000})}
+async function sesion(tipo,b){const r=await fetch(SB+'/auth/v1/token?grant_type='+tipo,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(b)}),j=await r.json().catch(()=>({}));if(!r.ok){const e=Error('Tu sesión venció. Pide un enlace nuevo.');e.status=r.status;throw e}guardaS({a:j.access_token,r:j.refresh_token,v:Date.now()+j.expires_in*1000})}
 async function api(b){if(S.v-Date.now()<60000)try{await sesion('refresh_token',{refresh_token:S.r})}catch(e){if(e.status===400||e.status===401){guardaS(null);ver()}throw e}
 const r=await fetch(SB+'/functions/v1/web-tienda',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+S.a,'Content-Type':'application/json'},body:JSON.stringify(b)}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'No se pudo. Intenta de nuevo.');return j}
 const dice=(t)=>{$('#msj').textContent=t||'';$('#msj').hidden=!t};
@@ -66,8 +70,22 @@ $('#tB').onclick=async e=>{e.target.disabled=true;try{await api({accion:D.activo
 document.addEventListener('click',async e=>{const b=e.target;if(b.dataset.f){F=b.dataset.f;pinta()}
 if(b.dataset.copiar){await navigator.clipboard.writeText(dir(D.pedidos.find(p=>p.id==b.dataset.copiar).cliente));b.textContent='Copiada'}
 if(b.dataset.marcar){const d=b.closest('details');b.disabled=true;dice();try{await api({accion:'marcar',id:d.dataset.id,estado:b.dataset.marcar,paqueteria:d.querySelector('[data-paq]').value,guia:d.querySelector('[data-guia]').value});F='todos';await carga(d.dataset.id)}catch(x){dice(x.message);b.disabled=false}}});
-$('#act').onclick=()=>carga();$('#entrar').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);$('#eErr').textContent='';try{await sesion('password',{email:f.get('email'),password:f.get('password')});e.target.reset();ver()}catch(x){$('#eErr').textContent=x.message}};
-function ver(){$('#entrar').hidden=!!S;$('#app').hidden=!S;$('#act').hidden=!S;if(S)carga(location.hash.slice(1))}
+$('#act').onclick=()=>carga();const en=(s,x)=>{$(s).textContent=x;$(s).hidden=!x},auth=(ruta,b)=>fetch(SB+'/auth/v1/'+ruta,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(b)});
+try{$('#paso1').elements.email.value=localStorage.getItem('ws-pedidos-m')||''}catch(e){}
+$('#paso1').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button'),m=e.target.elements.email.value.trim();b.disabled=true;en('#eEnv','Enviando…');
+try{const r=await auth('otp?redirect_to='+encodeURIComponent(location.origin+'/pedidos/'),{email:m,create_user:false});if(r.ok)localStorage.setItem('ws-pedidos-m',m);
+en('#eEnv',r.ok?'Listo. Revisa tu correo (también en spam). El mensaje se llama «Your sign-in link».':r.status===429?'Ya se mandaron varios correos. Espera unos minutos e intenta otra vez.':'No se pudo enviar. Revisa que sea el correo de tu ERP.')}catch(x){en('#eEnv','No hay conexión. Intenta de nuevo.')}b.disabled=false};
+// acepta el acceso copiado (WSP-…) o el enlace del correo pegado tal cual
+$('#paso2').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');let v=e.target.elements.acceso.value.trim();b.disabled=true;en('#eErr','');
+try{try{v=decodeURIComponent(v)}catch(x){}const a=v.match(/WSP-([\w-]+)/),l=v.match(/[?&]token=([\w-]+)/);if(!a&&!l)throw Error('Eso no parece tu acceso. Toca «Copiar acceso» en la página que abre el enlace.');
+if(a)await sesion('refresh_token',{refresh_token:a[1]});else{const r=await auth('verify',{type:'magiclink',token_hash:l[1]}),j=await r.json().catch(()=>({}));if(!r.ok||!j.access_token)throw Error('Ese enlace ya se usó o venció. Pide uno nuevo.');guardaS({a:j.access_token,r:j.refresh_token,v:Date.now()+j.expires_in*1000})}
+e.target.reset();ver()}catch(x){en('#eErr',x.message)}b.disabled=false};
+// llegada desde el enlace del correo
+const H=new URLSearchParams(location.hash.slice(1));let PASE=null;
+if(H.get('refresh_token')||H.get('error')){history.replaceState(null,'',location.pathname);if(H.get('error'))en('#eErr','Ese enlace ya se usó o venció. Pide uno nuevo.');else{PASE={a:H.get('access_token'),r:H.get('refresh_token'),v:Date.now()+Number(H.get('expires_in')||3600)*1000};if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){guardaS(PASE);PASE=null}}}
+$('#pB').onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText('WSP-'+PASE.r);b.textContent='Copiado. Ahora abre la app Pedidos'}catch(x){b.textContent='No se pudo copiar. Intenta otra vez'}};
+$('#pA').onclick=()=>{guardaS(PASE);PASE=null;ver()};
+function ver(){$('#pasar').hidden=!PASE;$('#entrar').hidden=!!S||!!PASE;$('#app').hidden=!S||!!PASE;$('#act').hidden=!S||!!PASE;if(S&&!PASE)carga(location.hash.slice(1))}
 if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(S&&e.data.abrir)carga(e.data.abrir)})}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&!document.activeElement.matches('input'))carga()});ver();
 </script></body></html>
